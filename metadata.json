@@ -1,0 +1,6 @@
+{
+  "name": "AquaFlow",
+  "description": "Personalized water reminder, pregnancy hydration tracker, and daily health wellness companion with smart interval alarms and exportable reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

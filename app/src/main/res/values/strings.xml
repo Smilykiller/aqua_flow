@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">AquaFlow</string>
+    <string name="widget_description">Quick glance at daily hydration progress and quick log button.</string>
+    <string name="notification_channel_reminders_name">Hydration Reminders</string>
+    <string name="notification_channel_reminders_desc">Periodic alerts to drink water based on your wake and sleep schedule.</string>
+    <string name="notification_channel_milestones_name">Hydration Milestones</string>
+    <string name="notification_channel_milestones_desc">Celebrations when you reach key daily water goals.</string>
+    <string name="reminder_title">Time to Hydrate!</string>
+    <string name="reminder_body">A sip of water keeps your energy, focus, and wellness flowing.</string>
+    <string name="action_quick_sip">Drink 250 mL</string>
+    <string name="action_snooze">Snooze 15m</string>
+    <string name="milestone_title">Hydration Milestone Reached!</string>
+    <string name="milestone_halfway">Awesome job! You reached 50% of your daily hydration goal.</string>
+    <string name="milestone_completed">Goal Complete! You met 100% of your daily water intake today.</string>
+</resources>

@@ -1,0 +1,187 @@
+package com.example
+
+import com.example.data.model.ActivityLevel
+import com.example.data.model.Trimester
+import com.example.data.model.UserProfile
+import com.example.data.model.WaterLog
+import com.example.util.ExportHelper
+import com.example.util.HydrationCalculator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ExampleUnitTest {
+
+    @Test
+    fun testClinicalHydrationGuidelineFormulas() {
+        // Clinical guideline test case for user's specific scenario: 75kg, 175cm
+        // Expected clinical range: ~2.25 L to 2.6 L (30-35 mL/kg)
+        val target75Moderate = HydrationCalculator.calculateTargetMl(
+            weightKg = 75,
+            activityLevel = ActivityLevel.MODERATE,
+            isPregnant = false,
+            trimester = Trimester.FIRST,
+            heightCm = 175
+        )
+        // 75 * 32 = 2400 + (175-170)*2 (10) + 120 = 2530 mL (~2.53 L)
+        assertEquals(2530, target75Moderate)
+        assertTrue("Moderate 75kg/175cm must be in clinical 2.25L - 2.6L range", target75Moderate in 2250..2600)
+
+        val target75Sedentary = HydrationCalculator.calculateTargetMl(
+            weightKg = 75,
+            activityLevel = ActivityLevel.SEDENTARY,
+            isPregnant = false,
+            trimester = Trimester.FIRST,
+            heightCm = 175
+        )
+        // 75 * 32 = 2400 + 10 - 100 = 2310 mL (~2.31 L)
+        assertEquals(2310, target75Sedentary)
+        assertTrue("Sedentary 75kg/175cm must be in clinical 2.25L - 2.6L range", target75Sedentary in 2250..2600)
+
+        // 60kg Moderate, 165cm: 60 * 32 - 10 + 120 = 2030 mL
+        val target60Moderate = HydrationCalculator.calculateTargetMl(
+            weightKg = 60,
+            activityLevel = ActivityLevel.MODERATE,
+            isPregnant = false,
+            trimester = Trimester.FIRST,
+            heightCm = 165
+        )
+        assertEquals(2030, target60Moderate)
+        assertEquals(101, HydrationCalculator.calculateDailySips(target60Moderate))
+    }
+
+    @Test
+    fun testPregnancyHydrationDatasetFormulas() {
+        // 60kg Moderate, 165cm, 3rd Trimester: 1920 (base) - 10 (height) + 120 (activity) + 400 (3rd tri) = 2430 mL
+        val maternalTarget = HydrationCalculator.calculateTargetMl(
+            weightKg = 60,
+            activityLevel = ActivityLevel.MODERATE,
+            isPregnant = true,
+            trimester = Trimester.THIRD,
+            heightCm = 165
+        )
+        assertEquals(2430, maternalTarget)
+
+        // 50kg Sedentary, 165cm, 1st Trimester: 1600 - 10 - 100 + 200 = 1690 mL
+        val maternal1stTri = HydrationCalculator.calculateTargetMl(
+            weightKg = 50,
+            activityLevel = ActivityLevel.SEDENTARY,
+            isPregnant = true,
+            trimester = Trimester.FIRST,
+            heightCm = 165
+        )
+        assertEquals(1690, maternal1stTri)
+    }
+
+    @Test
+    fun testReminderScheduleGeneration() {
+        // Wake 07:00 (420 min), Bed 23:00 (1380 min), Interval 60 min
+        val schedule = HydrationCalculator.calculateReminderSchedule(
+            wakeTimeMinutes = 7 * 60,
+            bedTimeMinutes = 23 * 60,
+            intervalMinutes = 60
+        )
+        assertTrue(schedule.isNotEmpty())
+        assertEquals(8 * 60, schedule.first()) // 08:00 AM
+        assertTrue(schedule.all { it >= 7 * 60 && it <= 23 * 60 })
+    }
+
+    @Test
+    fun testReportExportGeneration() {
+        val profile = UserProfile(
+            name = "Sarah",
+            weightKg = 62,
+            dailyTargetMl = 2600,
+            isPregnant = true,
+            trimester = Trimester.SECOND
+        )
+        val summaries = listOf(
+            ExportHelper.DaySummary(
+                dateString = "2026-10-21",
+                totalMl = 2600,
+                targetMl = 2600,
+                logCount = 8
+            )
+        )
+        val logs = listOf(
+            WaterLog(
+                id = 1,
+                amountMl = 250,
+                timestamp = 1697968800000L,
+                dateString = "2026-10-21"
+            )
+        )
+
+        val csv = ExportHelper.generateCsv(profile, "Weekly", summaries, logs)
+        assertTrue(csv.contains("AquaFlow Hydration Report"))
+        assertTrue(csv.contains("Sarah"))
+        assertTrue(csv.contains("2026-10-21,2600,2600,100%,8"))
+
+        val textSummary = ExportHelper.generateTextSummary(profile, "Weekly", summaries)
+        assertTrue(textSummary.contains("AQUAFLOW HYDRATION REPORT"))
+        assertTrue(textSummary.contains("Goal Success Rate: 1 / 1 days"))
+    }
+
+    @Test
+    fun testDailyStreakCalculation() {
+        val summaries = listOf(
+            ExportHelper.DaySummary("2026-10-18", 2500, 2500, 5),
+            ExportHelper.DaySummary("2026-10-19", 2600, 2500, 6),
+            ExportHelper.DaySummary("2026-10-20", 2700, 2500, 7),
+            ExportHelper.DaySummary("2026-10-21", 2500, 2500, 6),
+            ExportHelper.DaySummary("2026-10-22", 1500, 2500, 3)
+        )
+        var streak = 0
+        val reversed = summaries.reversed()
+        val today = reversed.firstOrNull()
+        val isTodayMet = today != null && today.targetMl > 0 && today.totalMl >= today.targetMl
+        val startIndex = if (isTodayMet) 0 else 1
+        for (i in startIndex until reversed.size) {
+            val day = reversed[i]
+            if (day.targetMl > 0 && day.totalMl >= day.targetMl) streak++ else break
+        }
+        assertEquals(4, streak)
+    }
+
+    @Test
+    fun testRemindersEnabledAndDistinctTones() {
+        val defaultProfile = UserProfile()
+        assertTrue("Reminders should be enabled by default", defaultProfile.remindersEnabled)
+
+        val disabledProfile = defaultProfile.copy(remindersEnabled = false)
+        org.junit.Assert.assertFalse(disabledProfile.remindersEnabled)
+
+        val tones = com.example.util.AlarmToneManager.AVAILABLE_TONES
+        assertEquals(8, tones.size)
+        assertTrue(tones.contains("Celtic Water Harp"))
+        assertTrue(tones.contains("Water Droplet Ripple"))
+        assertTrue(tones.contains("Morning Birdsong"))
+        assertTrue(tones.contains("Marimba Pulse"))
+        assertTrue(tones.contains("Ocean Wave Surge"))
+    }
+
+    @Test
+    fun testMidnightCrossingReminderSchedule() {
+        // Night owl schedule: wake 8 PM (1200 min), bed 2 AM (120 min), interval 120 min
+        val schedule = HydrationCalculator.calculateReminderSchedule(
+            wakeTimeMinutes = 20 * 60,
+            bedTimeMinutes = 2 * 60,
+            intervalMinutes = 120
+        )
+        // 20:00 + 120 = 22:00 (1320), + 120 = 00:00 (0)
+        assertEquals(listOf(1320, 0), schedule)
+    }
+
+    @Test
+    fun testDateUtilsAsciiIsoFormat() {
+        val todayStr = com.example.util.DateUtils.getTodayDateString()
+        // Format must strictly match YYYY-MM-DD with ASCII numerals
+        assertTrue("Date must match YYYY-MM-DD pattern: $todayStr", todayStr.matches(Regex("""^\d{4}-\d{2}-\d{2}$""")) )
+
+        val ymStr = com.example.util.DateUtils.getYearMonthString(2026, 9)
+        assertEquals("2026-10", ymStr)
+
+        val builtDate = com.example.util.DateUtils.buildDateString(2026, 9, 25)
+        assertEquals("2026-10-25", builtDate)
+    }
+}
