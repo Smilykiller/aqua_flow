@@ -57,7 +57,15 @@ object AlarmToneManager {
         "Ocean Wave Surge",
         "Marimba Pulse",
         "Celtic Water Harp",
-        "Gemini AI Melodic Wave"
+        "Gemini AI Melodic Wave",
+        "Serene Piano Prelude",
+        "Bamboo Forest Flute",
+        "Vibrant Kalimba Dream",
+        "Tibetan Temple Bells",
+        "Rainforest Dawn Chorus",
+        "Starlight Music Box",
+        "Upbeat Ukulele Strum",
+        "Glacier Stream Ambient"
     )
 
     val VIBRATION_PATTERN = longArrayOf(0, 500, 250, 500, 250, 700)
@@ -315,8 +323,16 @@ object AlarmToneManager {
 
     private fun synthesizeToneByName(toneName: String): ShortArray {
         return when {
+            toneName.contains("Piano", ignoreCase = true) -> synthesizePianoPrelude()
+            toneName.contains("Bamboo", ignoreCase = true) || toneName.contains("Flute", ignoreCase = true) -> synthesizeBambooFlute()
+            toneName.contains("Kalimba", ignoreCase = true) -> synthesizeKalimba()
+            toneName.contains("Tibetan", ignoreCase = true) || toneName.contains("Temple", ignoreCase = true) -> synthesizeTibetanBells()
+            toneName.contains("Rainforest", ignoreCase = true) -> synthesizeRainforestChorus()
+            toneName.contains("Music Box", ignoreCase = true) || toneName.contains("Starlight", ignoreCase = true) -> synthesizeMusicBox()
+            toneName.contains("Ukulele", ignoreCase = true) -> synthesizeUkuleleStrum()
+            toneName.contains("Glacier", ignoreCase = true) -> synthesizeGlacierStream()
             toneName.contains("Crystalline", ignoreCase = true) -> synthesizeCrystallineChime()
-            toneName.contains("Water", ignoreCase = true) || toneName.contains("Ripple", ignoreCase = true) -> synthesizeWaterRipple()
+            toneName.contains("Water Droplet", ignoreCase = true) || toneName.contains("Ripple", ignoreCase = true) -> synthesizeWaterRipple()
             toneName.contains("Bird", ignoreCase = true) -> synthesizeMorningBirdsong()
             toneName.contains("Ocean", ignoreCase = true) -> synthesizeOceanSurge()
             toneName.contains("Marimba", ignoreCase = true) -> synthesizeMarimbaPulse()
@@ -557,6 +573,334 @@ object AlarmToneManager {
             MelodyNote(493.88, 520)  // B4
         )
         return synthesizeMelodyNotes(notes)
+    }
+
+    /**
+     * 9. Serene Piano Prelude: Warm grand piano arpeggio (F4 - A4 - C5 - E5 - F5 - C5)
+     */
+    private fun synthesizePianoPrelude(): ShortArray {
+        val notes = listOf(349.23, 440.00, 523.25, 659.25, 698.46, 523.25) // F4, A4, C5, E5, F5, C5
+        val noteDurMs = 450
+        val pauseMs = 60
+        val totalMs = notes.size * noteDurMs + (notes.size - 1) * pauseMs
+        val totalSamples = (SAMPLE_RATE * (totalMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+
+        var writeOffset = 0
+        for (f in notes) {
+            val noteSamples = (SAMPLE_RATE * (noteDurMs / 1000.0)).toInt()
+            for (i in 0 until noteSamples) {
+                if (writeOffset + i >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / noteSamples
+                // Piano hammer strike envelope: sharp attack followed by natural wooden string decay
+                val decay = exp(-progress * 4.2)
+                val strike = exp(-progress * 24.0) * 0.25 // Hammer attack transient
+                val w1 = sin(2.0 * PI * f * t)
+                val w2 = sin(2.0 * PI * (f * 2.0) * t) * 0.45
+                val w3 = sin(2.0 * PI * (f * 3.0) * t) * 0.20
+                val w4 = sin(2.0 * PI * (f * 4.0) * t) * 0.10
+                val sample = ((w1 + w2 + w3 + w4 + strike) * decay * 22000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                buffer[writeOffset + i] = sample.toShort()
+            }
+            writeOffset += noteSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
+        }
+        return buffer
+    }
+
+    /**
+     * 10. Bamboo Forest Flute: Japanese Insen pentatonic shakuhachi with breath turbulence & expressive vibrato
+     */
+    private fun synthesizeBambooFlute(): ShortArray {
+        val notes = listOf(293.66, 349.23, 392.00, 440.00, 523.25, 587.33) // D4, F4, G4, A4, C5, D5
+        val noteDurMs = 480
+        val pauseMs = 70
+        val totalMs = notes.size * noteDurMs + (notes.size - 1) * pauseMs
+        val totalSamples = (SAMPLE_RATE * (totalMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+        val rnd = Random(42)
+
+        var writeOffset = 0
+        for (f in notes) {
+            val noteSamples = (SAMPLE_RATE * (noteDurMs / 1000.0)).toInt()
+            for (i in 0 until noteSamples) {
+                if (writeOffset + i >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / noteSamples
+                // Flute envelope: smooth swell and soft decay
+                val envelope = sin(progress * PI)
+                // Expressive 5.5 Hz vibrato
+                val vibrato = 4.0 * sin(2.0 * PI * 5.5 * t)
+                val currentFreq = f + vibrato
+                // Flute body tone with odd harmonics and gentle breath noise
+                val w1 = sin(2.0 * PI * currentFreq * t)
+                val w2 = sin(2.0 * PI * (currentFreq * 3.0) * t) * 0.25
+                val breath = (rnd.nextDouble() * 2.0 - 1.0) * 0.08
+                val sample = ((w1 + w2 + breath) * envelope * 24000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                buffer[writeOffset + i] = sample.toShort()
+            }
+            writeOffset += noteSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
+        }
+        return buffer
+    }
+
+    /**
+     * 11. Vibrant Kalimba Dream: African thumb piano with distinctive inharmonic metal tine strike
+     */
+    private fun synthesizeKalimba(): ShortArray {
+        val notes = listOf(523.25, 659.25, 783.99, 987.77, 1174.66, 1046.50) // C5, E5, G5, B5, D6, C6
+        val noteDurMs = 380
+        val pauseMs = 50
+        val totalMs = notes.size * noteDurMs + (notes.size - 1) * pauseMs
+        val totalSamples = (SAMPLE_RATE * (totalMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+
+        var writeOffset = 0
+        for (f in notes) {
+            val noteSamples = (SAMPLE_RATE * (noteDurMs / 1000.0)).toInt()
+            for (i in 0 until noteSamples) {
+                if (writeOffset + i >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / noteSamples
+                // Kalimba tine acoustics: clamped beam produces characteristic inharmonic mode at ~5.42f
+                val fundamentalDecay = exp(-progress * 3.6)
+                val tineOvertoneDecay = exp(-progress * 10.0) // High metallic mode decays fast
+                val w1 = sin(2.0 * PI * f * t) * fundamentalDecay
+                val w2 = sin(2.0 * PI * (f * 5.42) * t) * 0.40 * tineOvertoneDecay
+                val w3 = sin(2.0 * PI * (f * 2.76) * t) * 0.20 * tineOvertoneDecay
+                val sample = ((w1 + w2 + w3) * 26000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                buffer[writeOffset + i] = sample.toShort()
+            }
+            writeOffset += noteSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
+        }
+        return buffer
+    }
+
+    /**
+     * 12. Tibetan Temple Bells: Dual deep bronze ceremonial singing bells with 1.8 Hz acoustic beating
+     */
+    private fun synthesizeTibetanBells(): ShortArray {
+        val durationMs = 4000
+        val totalSamples = (SAMPLE_RATE * (durationMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+        val strike2Offset = (SAMPLE_RATE * 1.3).toInt()
+
+        // Bell 1: 330.0 Hz (E4)
+        val f1 = 330.0
+        // Bell 2: 495.0 Hz (B4, perfect fifth)
+        val f2 = 495.0
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val progress1 = i.toDouble() / totalSamples
+            val decay1 = exp(-progress1 * 2.6)
+            val beat1 = 0.85 + 0.15 * sin(2.0 * PI * 1.8 * t)
+            val bell1 = (sin(2.0 * PI * f1 * t) * 0.65 +
+                    sin(2.0 * PI * (f1 * 2.76) * t) * 0.25 +
+                    sin(2.0 * PI * (f1 * 5.40) * t) * 0.12) * decay1 * beat1
+
+            val bell2 = if (i >= strike2Offset) {
+                val t2 = (i - strike2Offset).toDouble() / SAMPLE_RATE
+                val progress2 = (i - strike2Offset).toDouble() / (totalSamples - strike2Offset)
+                val decay2 = exp(-progress2 * 3.0)
+                val beat2 = 0.85 + 0.15 * sin(2.0 * PI * 2.2 * t2)
+                (sin(2.0 * PI * f2 * t2) * 0.60 +
+                        sin(2.0 * PI * (f2 * 2.76) * t2) * 0.22 +
+                        sin(2.0 * PI * (f2 * 5.40) * t2) * 0.10) * decay2 * beat2
+            } else 0.0
+
+            val sample = ((bell1 + bell2) * 22000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buffer[i] = sample.toShort()
+        }
+        return buffer
+    }
+
+    /**
+     * 13. Rainforest Dawn Chorus: Ambient canopy rain shower layered with bird whistles and water drops
+     */
+    private fun synthesizeRainforestChorus(): ShortArray {
+        val durationMs = 4200
+        val totalSamples = (SAMPLE_RATE * (durationMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+        val rnd = Random(555)
+
+        // Drop chirp moments (startSample, durationMs, startF, endF)
+        val drops = listOf(
+            Triple((SAMPLE_RATE * 0.4).toInt(), 140, Pair(700.0, 1400.0)),
+            Triple((SAMPLE_RATE * 1.5).toInt(), 150, Pair(850.0, 1650.0)),
+            Triple((SAMPLE_RATE * 2.6).toInt(), 160, Pair(1000.0, 1900.0)),
+            Triple((SAMPLE_RATE * 3.4).toInt(), 130, Pair(800.0, 1500.0))
+        )
+
+        // Bird whistle moments (startSample, durationMs, freq, trillRate)
+        val birds = listOf(
+            Triple((SAMPLE_RATE * 0.9).toInt(), 320, Pair(3100.0, 24.0)),
+            Triple((SAMPLE_RATE * 2.1).toInt(), 360, Pair(3500.0, 28.0))
+        )
+
+        for (i in 0 until totalSamples) {
+            val progress = i.toDouble() / totalSamples
+            val t = i.toDouble() / SAMPLE_RATE
+
+            // 1. Soft canopy rain bed (smooth envelope)
+            val rainSwell = sin(progress * PI)
+            val rainNoise = (rnd.nextDouble() * 2.0 - 1.0) * 0.22 * rainSwell
+
+            // 2. Liquid drops
+            var dropSample = 0.0
+            for (drop in drops) {
+                val start = drop.first
+                val durSamples = (SAMPLE_RATE * (drop.second / 1000.0)).toInt()
+                if (i in start until (start + durSamples)) {
+                    val dropProgress = (i - start).toDouble() / durSamples
+                    val curF = drop.third.first + (drop.third.second - drop.third.first) * dropProgress * dropProgress
+                    val dropEnv = sin(dropProgress * PI)
+                    dropSample += sin(2.0 * PI * curF * t) * dropEnv * 0.45
+                }
+            }
+
+            // 3. Avian whistles
+            var birdSample = 0.0
+            for (bird in birds) {
+                val start = bird.first
+                val durSamples = (SAMPLE_RATE * (bird.second / 1000.0)).toInt()
+                if (i in start until (start + durSamples)) {
+                    val birdProgress = (i - start).toDouble() / durSamples
+                    val baseF = bird.third.first
+                    val trill = 120.0 * sin(2.0 * PI * bird.third.second * t)
+                    val birdEnv = sin(birdProgress * PI)
+                    birdSample += sin(2.0 * PI * (baseF + trill) * t) * birdEnv * 0.35
+                }
+            }
+
+            val sample = ((rainNoise + dropSample + birdSample) * 25000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buffer[i] = sample.toShort()
+        }
+        return buffer
+    }
+
+    /**
+     * 14. Starlight Music Box: High-bell celesta lullaby with crystal chime overtones
+     */
+    private fun synthesizeMusicBox(): ShortArray {
+        val notes = listOf(659.25, 830.61, 987.77, 1318.51, 987.77, 830.61) // E5, G#5, B5, E6, B5, G#5
+        val noteDurMs = 360
+        val pauseMs = 60
+        val totalMs = notes.size * noteDurMs + (notes.size - 1) * pauseMs
+        val totalSamples = (SAMPLE_RATE * (totalMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+
+        var writeOffset = 0
+        for (f in notes) {
+            val noteSamples = (SAMPLE_RATE * (noteDurMs / 1000.0)).toInt()
+            for (i in 0 until noteSamples) {
+                if (writeOffset + i >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / noteSamples
+                val decay = exp(-progress * 4.5)
+                // Music box tine resonance: pure fundamental + 2nd octave chime
+                val w1 = sin(2.0 * PI * f * t)
+                val w2 = sin(2.0 * PI * (f * 2.0) * t) * 0.32
+                val w3 = sin(2.0 * PI * (f * 4.0) * t) * 0.12
+                val sample = ((w1 + w2 + w3) * decay * 22000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                buffer[writeOffset + i] = sample.toShort()
+            }
+            writeOffset += noteSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
+        }
+        return buffer
+    }
+
+    /**
+     * 15. Upbeat Ukulele Strum: Bright nylon string ukulele chord rolls (C Major -> F Major)
+     */
+    private fun synthesizeUkuleleStrum(): ShortArray {
+        // C Major chord (G4, C4, E4, A4) & F Major chord (A4, C4, F4, A4)
+        val chord1 = listOf(392.00, 261.63, 329.63, 440.00)
+        val chord2 = listOf(440.00, 261.63, 349.23, 440.00)
+        val strumDurationMs = 1500
+        val pauseBetweenChordsMs = 250
+        val totalMs = (strumDurationMs * 2) + pauseBetweenChordsMs
+        val totalSamples = (SAMPLE_RATE * (totalMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+
+        fun renderChord(chordNotes: List<Double>, chordStartSample: Int) {
+            val stringRollDelayMs = 28 // 28ms roll between string picks
+            chordNotes.forEachIndexed { stringIdx, f ->
+                val stringStart = chordStartSample + (SAMPLE_RATE * (stringIdx * stringRollDelayMs / 1000.0)).toInt()
+                val stringSamples = (SAMPLE_RATE * (strumDurationMs / 1000.0)).toInt()
+                for (i in 0 until stringSamples) {
+                    val bufIdx = stringStart + i
+                    if (bufIdx >= totalSamples) break
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val progress = i.toDouble() / stringSamples
+                    val decay = exp(-progress * 5.2)
+                    val w1 = sin(2.0 * PI * f * t)
+                    val w2 = sin(2.0 * PI * (f * 2.0) * t) * 0.30
+                    val w3 = sin(2.0 * PI * (f * 3.0) * t) * 0.15
+                    val sampleVal = ((w1 + w2 + w3) * decay * 11000).toInt()
+                    val existing = buffer[bufIdx].toInt()
+                    buffer[bufIdx] = (existing + sampleVal).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                }
+            }
+        }
+
+        renderChord(chord1, 0)
+        val secondChordStart = (SAMPLE_RATE * ((strumDurationMs + pauseBetweenChordsMs) / 1000.0)).toInt()
+        renderChord(chord2, secondChordStart)
+
+        return buffer
+    }
+
+    /**
+     * 16. Glacier Stream Ambient: Crisp alpine meltwater bubbling with sparkling water swirls
+     */
+    private fun synthesizeGlacierStream(): ShortArray {
+        val durationMs = 3800
+        val totalSamples = (SAMPLE_RATE * (durationMs / 1000.0)).toInt()
+        val buffer = ShortArray(totalSamples)
+        val rnd = Random(789)
+
+        // Droplet chirps in the stream
+        val chirps = listOf(
+            Triple((SAMPLE_RATE * 0.3).toInt(), 120, Pair(1100.0, 1800.0)),
+            Triple((SAMPLE_RATE * 1.1).toInt(), 130, Pair(1300.0, 2100.0)),
+            Triple((SAMPLE_RATE * 1.9).toInt(), 110, Pair(1050.0, 1750.0)),
+            Triple((SAMPLE_RATE * 2.8).toInt(), 140, Pair(1250.0, 2000.0))
+        )
+
+        for (i in 0 until totalSamples) {
+            val progress = i.toDouble() / totalSamples
+            val t = i.toDouble() / SAMPLE_RATE
+            val envelope = sin(progress * PI)
+
+            // Low frequency water bubbling (FM modulated bubbling 190 Hz modulated by 6 Hz)
+            val bubbleMod = 25.0 * sin(2.0 * PI * 6.5 * t)
+            val waterRumble = sin(2.0 * PI * (195.0 + bubbleMod) * t) * 0.35
+
+            // Higher stream swirl
+            val swirlMod = 40.0 * sin(2.0 * PI * 9.0 * t)
+            val waterSwirl = sin(2.0 * PI * (380.0 + swirlMod) * t) * 0.20
+
+            // White water rush texture
+            val waterRush = (rnd.nextDouble() * 2.0 - 1.0) * 0.16
+
+            // Droplets
+            var dropSound = 0.0
+            for (ch in chirps) {
+                val start = ch.first
+                val chSamples = (SAMPLE_RATE * (ch.second / 1000.0)).toInt()
+                if (i in start until (start + chSamples)) {
+                    val p = (i - start).toDouble() / chSamples
+                    val curF = ch.third.first + (ch.third.second - ch.third.first) * p * p
+                    val chEnv = sin(p * PI)
+                    dropSound += sin(2.0 * PI * curF * t) * chEnv * 0.40
+                }
+            }
+
+            val sample = ((waterRumble + waterSwirl + waterRush + dropSound) * envelope * 24000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buffer[i] = sample.toShort()
+        }
+        return buffer
     }
 
     private fun synthesizeMelodyNotes(rawNotes: List<MelodyNote>): ShortArray {

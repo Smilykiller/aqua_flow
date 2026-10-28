@@ -1743,6 +1743,14 @@ private fun ToneSelectorDialog(
                             "Marimba Pulse" -> "Crisp wooden pentatonic melodic marimba"
                             "Celtic Water Harp" -> "Gentle plucked nylon string arpeggio"
                             "Gemini AI Melodic Wave" -> "Uplifting celestial pentatonic harmony"
+                            "Serene Piano Prelude" -> "Warm grand piano arpeggio in F major"
+                            "Bamboo Forest Flute" -> "Insen pentatonic shakuhachi with express vibrato"
+                            "Vibrant Kalimba Dream" -> "African thumb piano with distinct metal tine strike"
+                            "Tibetan Temple Bells" -> "Ceremonial singing bells with 1.8Hz acoustic beating"
+                            "Rainforest Dawn Chorus" -> "Canopy rain shower with birds and water drops"
+                            "Starlight Music Box" -> "Delicate high-bell celesta lullaby"
+                            "Upbeat Ukulele Strum" -> "Bright nylon string ukulele chord rolls"
+                            "Glacier Stream Ambient" -> "Crisp alpine meltwater with bubbling swirls"
                             else -> "Hydration notification tone"
                         }
 

@@ -152,12 +152,20 @@ class ExampleUnitTest {
         org.junit.Assert.assertFalse(disabledProfile.remindersEnabled)
 
         val tones = com.example.util.AlarmToneManager.AVAILABLE_TONES
-        assertEquals(8, tones.size)
+        assertEquals(16, tones.size)
         assertTrue(tones.contains("Celtic Water Harp"))
         assertTrue(tones.contains("Water Droplet Ripple"))
         assertTrue(tones.contains("Morning Birdsong"))
         assertTrue(tones.contains("Marimba Pulse"))
         assertTrue(tones.contains("Ocean Wave Surge"))
+        assertTrue(tones.contains("Serene Piano Prelude"))
+        assertTrue(tones.contains("Bamboo Forest Flute"))
+        assertTrue(tones.contains("Vibrant Kalimba Dream"))
+        assertTrue(tones.contains("Tibetan Temple Bells"))
+        assertTrue(tones.contains("Rainforest Dawn Chorus"))
+        assertTrue(tones.contains("Starlight Music Box"))
+        assertTrue(tones.contains("Upbeat Ukulele Strum"))
+        assertTrue(tones.contains("Glacier Stream Ambient"))
     }
 
     @Test

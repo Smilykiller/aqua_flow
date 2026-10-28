@@ -553,7 +553,7 @@ private fun QuickLogSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                BeverageType.values().take(5).forEach { bev ->
+                BeverageType.entries.forEach { bev ->
                     FilterChip(
                         selected = selectedBeverage == bev,
                         onClick = { onBeverageSelected(bev) },
