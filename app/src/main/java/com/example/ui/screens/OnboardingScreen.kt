@@ -385,7 +385,7 @@ private fun StepMetricsCollection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ActivityLevel.values().forEach { level ->
+                ActivityLevel.entries.forEach { level ->
                     FilterChip(
                         selected = activityLevel == level,
                         onClick = { onActivityChange(level) },

@@ -192,4 +192,39 @@ class ExampleUnitTest {
         val builtDate = com.example.util.DateUtils.buildDateString(2026, 9, 25)
         assertEquals("2026-10-25", builtDate)
     }
+
+    @Test
+    fun testBeverageHydrationFactorsAndNetCalculation() {
+        val beverages = com.example.data.model.BeverageType.entries
+        assertEquals(7, beverages.size)
+
+        val water = com.example.data.model.BeverageType.WATER
+        val juice = com.example.data.model.BeverageType.JUICE
+        val electrolyte = com.example.data.model.BeverageType.ELECTROLYTE
+        val milk = com.example.data.model.BeverageType.MILK
+        val tea = com.example.data.model.BeverageType.HERBAL_TEA
+
+        assertEquals(250, (250 * water.hydrationFactor).toInt())
+        assertEquals(212, (250 * juice.hydrationFactor).toInt()) // 250 * 0.85
+        assertEquals(262, (250 * electrolyte.hydrationFactor).toInt()) // 250 * 1.05
+        assertEquals(225, (250 * milk.hydrationFactor).toInt()) // 250 * 0.90
+        assertEquals(237, (250 * tea.hydrationFactor).toInt()) // 250 * 0.95
+    }
+
+    @Test
+    fun testGoalCompletionRecalibrationOnLogDeletion() {
+        val target = 2000
+        val logs = mutableListOf(
+            WaterLog(id = 1, amountMl = 1200, dateString = "2026-10-30"),
+            WaterLog(id = 2, amountMl = 900, dateString = "2026-10-30")
+        )
+        val initialTotal = logs.sumOf { (it.amountMl * it.beverageType.hydrationFactor).toInt() }
+        assertTrue("Target should be met initially with 2100 mL", initialTotal >= target)
+
+        // Simulate deleting the second log (900 mL)
+        logs.removeIf { it.id == 2L }
+        val updatedTotal = logs.sumOf { (it.amountMl * it.beverageType.hydrationFactor).toInt() }
+        assertEquals(1200, updatedTotal)
+        org.junit.Assert.assertFalse("Target should no longer be met after deleting log", updatedTotal >= target)
+    }
 }

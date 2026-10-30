@@ -164,8 +164,24 @@ fun DashboardScreen(
                 PendingTasksSummaryCard(
                     tasks = state.pendingTasks,
                     onTaskAction = { task ->
-                        if (task.category == TaskCategory.HYDRATION) {
-                            viewModel.logWater(250, selectedBeverage, context)
+                        when (task.category) {
+                            TaskCategory.HYDRATION -> {
+                                viewModel.logWater(250, selectedBeverage, context)
+                            }
+                            TaskCategory.WELLNESS -> {
+                                viewModel.selectTab(com.example.ui.navigation.NavTab.PREGNANCY)
+                            }
+                            TaskCategory.APPOINTMENT -> {
+                                val apptId = task.id.removePrefix("appt_").toLongOrNull()
+                                if (apptId != null) {
+                                    viewModel.toggleAppointment(apptId, true)
+                                } else {
+                                    viewModel.selectTab(com.example.ui.navigation.NavTab.PREGNANCY)
+                                }
+                            }
+                            TaskCategory.WEARABLE_SYNC -> {
+                                viewModel.selectTab(com.example.ui.navigation.NavTab.SETTINGS)
+                            }
                         }
                     }
                 )
@@ -764,7 +780,12 @@ private fun WaterLogItem(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "${log.amountMl} mL • ${log.beverageType.displayName}",
+                        text = if (log.beverageType.hydrationFactor != 1.0f) {
+                            val net = (log.amountMl * log.beverageType.hydrationFactor).toInt()
+                            "${log.amountMl} mL • ${log.beverageType.displayName} ($net mL net)"
+                        } else {
+                            "${log.amountMl} mL • ${log.beverageType.displayName}"
+                        },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold
                     )

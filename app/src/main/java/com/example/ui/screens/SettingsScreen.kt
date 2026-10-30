@@ -449,7 +449,7 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Trimester.values().forEach { tri ->
+                                    Trimester.entries.forEach { tri ->
                                         val isSelected = currentTrimester == tri
                                         val triGuideline = MaternalWellnessGuide.getGuideline(tri)
                                         FilterChip(
@@ -1521,7 +1521,7 @@ private fun ProfileEditDialog(
 
                 Text("Activity Level:", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ActivityLevel.values().forEach { level ->
+                    ActivityLevel.entries.forEach { level ->
                         FilterChip(
                             selected = selectedActivity == level,
                             onClick = { selectedActivity = level },
@@ -1549,7 +1549,7 @@ private fun ProfileEditDialog(
                 if (isPregnantState) {
                     Text("Trimester:", style = MaterialTheme.typography.labelSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Trimester.values().forEach { tri ->
+                        Trimester.entries.forEach { tri ->
                             FilterChip(
                                 selected = selectedTrimester == tri,
                                 onClick = { selectedTrimester = tri },

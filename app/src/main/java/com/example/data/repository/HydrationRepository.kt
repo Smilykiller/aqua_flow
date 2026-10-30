@@ -224,11 +224,9 @@ class HydrationRepository(
             val dateCal = java.util.Calendar.getInstance().apply {
                 add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
             }
-            val dateStr = String.format(
-                java.util.Locale.getDefault(),
-                "%04d-%02d-%02d",
+            val dateStr = DateUtils.buildDateString(
                 dateCal.get(java.util.Calendar.YEAR),
-                dateCal.get(java.util.Calendar.MONTH) + 1,
+                dateCal.get(java.util.Calendar.MONTH),
                 dateCal.get(java.util.Calendar.DAY_OF_MONTH)
             )
 

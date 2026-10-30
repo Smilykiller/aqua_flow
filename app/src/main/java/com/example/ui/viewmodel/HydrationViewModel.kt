@@ -407,27 +407,38 @@ class HydrationViewModel(
     fun deleteWaterLog(id: Long, context: Context? = null) {
         viewModelScope.launch {
             repository.deleteWaterLog(id)
+            val profile = _uiState.value.profile
+            val isGoalCompleted = repository.isTodayGoalCompleted()
+            val ctx = context ?: AquaFlowApp.instance
+            if (profile.remindersEnabled) {
+                WaterReminderScheduler.scheduleNextReminder(
+                    context = ctx,
+                    wakeMinutes = profile.wakeTimeMinutes,
+                    bedMinutes = profile.bedTimeMinutes,
+                    intervalMinutes = profile.reminderIntervalMinutes,
+                    isGoalCompleted = isGoalCompleted
+                )
+            }
             refreshSummaries()
-            if (context != null) HydrationWidgetProvider.updateAllWidgets(context)
+            HydrationWidgetProvider.updateAllWidgets(ctx)
         }
     }
 
     fun saveProfile(profile: UserProfile, context: Context? = null) {
         viewModelScope.launch {
             repository.saveProfile(profile)
-            if (context != null) {
-                if (profile.remindersEnabled) {
-                    WaterReminderScheduler.scheduleNextReminder(
-                        context,
-                        profile.wakeTimeMinutes,
-                        profile.bedTimeMinutes,
-                        profile.reminderIntervalMinutes
-                    )
-                } else {
-                    WaterReminderScheduler.cancelAllReminders(context)
-                }
-                HydrationWidgetProvider.updateAllWidgets(context)
+            val ctx = context ?: AquaFlowApp.instance
+            if (profile.remindersEnabled) {
+                WaterReminderScheduler.scheduleNextReminder(
+                    ctx,
+                    profile.wakeTimeMinutes,
+                    profile.bedTimeMinutes,
+                    profile.reminderIntervalMinutes
+                )
+            } else {
+                WaterReminderScheduler.cancelAllReminders(ctx)
             }
+            HydrationWidgetProvider.updateAllWidgets(ctx)
         }
     }
 

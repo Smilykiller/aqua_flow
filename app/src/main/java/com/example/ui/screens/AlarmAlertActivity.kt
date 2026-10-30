@@ -123,17 +123,17 @@ class AlarmAlertActivity : ComponentActivity() {
                                     try {
                                         AquaFlowApp.instance.repository.logWater(250, BeverageType.WATER)
                                         val isGoalCompleted = AquaFlowApp.instance.repository.isTodayGoalCompleted()
+                                        val profile = AquaFlowApp.instance.repository.getOrCreateProfile()
                                         if (isGoalCompleted) {
-                                            val profile = AquaFlowApp.instance.repository.getOrCreateProfile()
                                             WaterReminderScheduler.cancelTodayReminders(this@AlarmAlertActivity)
-                                            WaterReminderScheduler.scheduleNextReminder(
-                                                this@AlarmAlertActivity,
-                                                wakeMinutes = profile.wakeTimeMinutes,
-                                                bedMinutes = profile.bedTimeMinutes,
-                                                intervalMinutes = profile.reminderIntervalMinutes,
-                                                isGoalCompleted = true
-                                            )
                                         }
+                                        WaterReminderScheduler.scheduleNextReminder(
+                                            this@AlarmAlertActivity,
+                                            wakeMinutes = profile.wakeTimeMinutes,
+                                            bedMinutes = profile.bedTimeMinutes,
+                                            intervalMinutes = profile.reminderIntervalMinutes,
+                                            isGoalCompleted = isGoalCompleted
+                                        )
                                         HydrationWidgetProvider.updateAllWidgets(this@AlarmAlertActivity)
                                     } catch (_: Exception) {}
                                 }

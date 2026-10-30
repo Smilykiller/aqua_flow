@@ -815,7 +815,12 @@ private fun SelectedDayInspectorCard(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(
-                                        text = "${log.amountMl} mL • ${log.beverageType.displayName}",
+                                        text = if (log.beverageType.hydrationFactor != 1.0f) {
+                                            val net = (log.amountMl * log.beverageType.hydrationFactor).toInt()
+                                            "${log.amountMl} mL • ${log.beverageType.displayName} ($net mL net)"
+                                        } else {
+                                            "${log.amountMl} mL • ${log.beverageType.displayName}"
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )

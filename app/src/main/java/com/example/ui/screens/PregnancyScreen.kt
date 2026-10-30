@@ -157,7 +157,7 @@ fun PregnancyScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Trimester.values().forEach { tri ->
+                            Trimester.entries.forEach { tri ->
                                 val triGuide = MaternalWellnessGuide.getGuideline(tri)
                                 FilterChip(
                                     selected = profile.trimester == tri,
