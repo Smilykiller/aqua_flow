@@ -16,6 +16,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_QUICK_SIP = "com.example.action.QUICK_SIP"
         const val ACTION_SNOOZE = "com.example.action.SNOOZE"
+        const val ACTION_DISMISS = "com.example.action.DISMISS"
     }
 
     override fun onReceive(context: Context, intent: Intent?) {

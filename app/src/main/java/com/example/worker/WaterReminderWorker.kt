@@ -51,6 +51,21 @@ class WaterReminderWorker(
                 return Result.success()
             }
 
+            val isSnooze = inputData.getBoolean("IS_SNOOZE", false)
+            val isTest = inputData.getBoolean("IS_TEST", false)
+
+            // Periodic work serves as a reliable Doze watchdog to ensure AlarmManager hasn't been dropped
+            if (!isSnooze && !isTest) {
+                Log.d(TAG, "Periodic watchdog: validating AlarmManager exact schedule.")
+                WaterReminderScheduler.scheduleNextReminder(
+                    context = applicationContext,
+                    wakeMinutes = profile.wakeTimeMinutes,
+                    bedMinutes = profile.bedTimeMinutes,
+                    intervalMinutes = profile.reminderIntervalMinutes
+                )
+                return Result.success()
+            }
+
             val cal = Calendar.getInstance()
             val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
@@ -76,7 +91,7 @@ class WaterReminderWorker(
                 vibrateOnly = profile.vibrateOnly
             )
 
-            // Deliver notification with snooze and quick sip actions
+            // Deliver notification with snooze, quick sip, and dismiss actions
             WaterReminderScheduler.showReminderNotification(
                 context = applicationContext,
                 title = "AquaFlow Hydration Alert",

@@ -169,6 +169,15 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun testAll16TonesSynthesizeCleanly() {
+        for (tone in com.example.util.AlarmToneManager.AVAILABLE_TONES) {
+            val pcm = com.example.util.AlarmToneManager.synthesizeToneByName(tone)
+            assertTrue("Tone '$tone' should generate audio data", pcm.isNotEmpty())
+            assertTrue("Tone '$tone' sample count should be at least 44100 (1 second)", pcm.size >= 44100)
+        }
+    }
+
+    @Test
     fun testMidnightCrossingReminderSchedule() {
         // Night owl schedule: wake 8 PM (1200 min), bed 2 AM (120 min), interval 120 min
         val schedule = HydrationCalculator.calculateReminderSchedule(

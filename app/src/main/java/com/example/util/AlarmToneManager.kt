@@ -97,6 +97,8 @@ object AlarmToneManager {
 
             activeAudioTrack?.let { track ->
                 try {
+                    track.pause()
+                    track.flush()
                     if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                         track.stop()
                     }
@@ -243,10 +245,82 @@ object AlarmToneManager {
                     synthesizeToneByName(toneName)
                 }
 
-                while (isAlarmLooping && !isExplicitlyStopped && isActive) {
-                    playRawPcm(context, audioData, isPreview = false)
-                    if (!isAlarmLooping || isExplicitlyStopped || !isActive) break
-                    delay(800L) // Peaceful pause between melody loops
+                val minBuf = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                val bufferSize = maxOf(minBuf * 2, 8192)
+
+                try {
+                    val maxVol = audioManager?.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM) ?: 7
+                    val curVol = audioManager?.getStreamVolume(android.media.AudioManager.STREAM_ALARM) ?: 0
+                    if (curVol == 0) {
+                        audioManager?.setStreamVolume(android.media.AudioManager.STREAM_ALARM, (maxVol * 0.7f).toInt().coerceAtLeast(1), 0)
+                    }
+                } catch (_: Exception) {}
+
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(bufferSize)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    activeAudioTrack = track
+                    track.play()
+                    try { track.setVolume(1.0f) } catch (_: Exception) {}
+
+                    val pauseSamples = (SAMPLE_RATE * 0.8).toInt()
+                    val silenceBuffer = ShortArray(pauseSamples)
+                    val chunkSize = 2048
+
+                    while (isAlarmLooping && !isExplicitlyStopped && isActive) {
+                        var offset = 0
+                        while (offset < audioData.size && isAlarmLooping && !isExplicitlyStopped && isActive) {
+                            val toWrite = minOf(chunkSize, audioData.size - offset)
+                            val written = track.write(audioData, offset, toWrite)
+                            if (written <= 0) break
+                            offset += written
+                        }
+
+                        var sOffset = 0
+                        while (sOffset < silenceBuffer.size && isAlarmLooping && !isExplicitlyStopped && isActive) {
+                            val toWrite = minOf(chunkSize, silenceBuffer.size - sOffset)
+                            val written = track.write(silenceBuffer, sOffset, toWrite)
+                            if (written <= 0) break
+                            sOffset += written
+                        }
+                    }
+
+                    try {
+                        track.pause()
+                        track.flush()
+                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            track.stop()
+                        }
+                        track.release()
+                    } catch (_: Exception) {}
+                    if (activeAudioTrack == track) {
+                        activeAudioTrack = null
+                    }
+                } else {
+                    Log.w(TAG, "AudioTrack not initialized, falling back to system alarm")
+                    if (!isExplicitlyStopped && isAlarmLooping && shouldPlaySound) {
+                        playFallbackSystemAlarm(context, isPreview = false)
+                    }
                 }
             } catch (_: CancellationException) {
                 // Cancelled cleanly
@@ -255,6 +329,18 @@ object AlarmToneManager {
                 if (!isExplicitlyStopped && isAlarmLooping && shouldPlaySound) {
                     playFallbackSystemAlarm(context, isPreview = false)
                 }
+            } finally {
+                activeAudioTrack?.let { track ->
+                    try {
+                        track.pause()
+                        track.flush()
+                        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            track.stop()
+                        }
+                        track.release()
+                    } catch (_: Exception) {}
+                }
+                activeAudioTrack = null
             }
         }
         currentPlayJob = job
@@ -321,24 +407,45 @@ object AlarmToneManager {
         return job
     }
 
-    private fun synthesizeToneByName(toneName: String): ShortArray {
-        return when {
-            toneName.contains("Piano", ignoreCase = true) -> synthesizePianoPrelude()
-            toneName.contains("Bamboo", ignoreCase = true) || toneName.contains("Flute", ignoreCase = true) -> synthesizeBambooFlute()
-            toneName.contains("Kalimba", ignoreCase = true) -> synthesizeKalimba()
-            toneName.contains("Tibetan", ignoreCase = true) || toneName.contains("Temple", ignoreCase = true) -> synthesizeTibetanBells()
-            toneName.contains("Rainforest", ignoreCase = true) -> synthesizeRainforestChorus()
-            toneName.contains("Music Box", ignoreCase = true) || toneName.contains("Starlight", ignoreCase = true) -> synthesizeMusicBox()
-            toneName.contains("Ukulele", ignoreCase = true) -> synthesizeUkuleleStrum()
-            toneName.contains("Glacier", ignoreCase = true) -> synthesizeGlacierStream()
-            toneName.contains("Crystalline", ignoreCase = true) -> synthesizeCrystallineChime()
-            toneName.contains("Water Droplet", ignoreCase = true) || toneName.contains("Ripple", ignoreCase = true) -> synthesizeWaterRipple()
-            toneName.contains("Bird", ignoreCase = true) -> synthesizeMorningBirdsong()
-            toneName.contains("Ocean", ignoreCase = true) -> synthesizeOceanSurge()
-            toneName.contains("Marimba", ignoreCase = true) -> synthesizeMarimbaPulse()
-            toneName.contains("Harp", ignoreCase = true) || toneName.contains("Celtic", ignoreCase = true) -> synthesizeCelticHarp()
-            toneName.contains("Gemini", ignoreCase = true) || toneName.contains("Wave", ignoreCase = true) -> synthesizeGeminiDefaultMelody()
-            else -> synthesizeZenBowl()
+    fun synthesizeToneByName(toneName: String): ShortArray {
+        val clean = toneName.trim()
+        return when (clean) {
+            "Zen Singing Bowl" -> synthesizeZenBowl()
+            "Crystalline Chime" -> synthesizeCrystallineChime()
+            "Water Droplet Ripple" -> synthesizeWaterRipple()
+            "Morning Birdsong" -> synthesizeMorningBirdsong()
+            "Ocean Wave Surge" -> synthesizeOceanSurge()
+            "Marimba Pulse" -> synthesizeMarimbaPulse()
+            "Celtic Water Harp" -> synthesizeCelticHarp()
+            "Gemini AI Melodic Wave" -> synthesizeGeminiDefaultMelody()
+            "Serene Piano Prelude" -> synthesizePianoPrelude()
+            "Bamboo Forest Flute" -> synthesizeBambooFlute()
+            "Vibrant Kalimba Dream" -> synthesizeKalimba()
+            "Tibetan Temple Bells" -> synthesizeTibetanBells()
+            "Rainforest Dawn Chorus" -> synthesizeRainforestChorus()
+            "Starlight Music Box" -> synthesizeMusicBox()
+            "Upbeat Ukulele Strum" -> synthesizeUkuleleStrum()
+            "Glacier Stream Ambient" -> synthesizeGlacierStream()
+            else -> {
+                when {
+                    clean.contains("Piano", ignoreCase = true) -> synthesizePianoPrelude()
+                    clean.contains("Bamboo", ignoreCase = true) || clean.contains("Flute", ignoreCase = true) -> synthesizeBambooFlute()
+                    clean.contains("Kalimba", ignoreCase = true) -> synthesizeKalimba()
+                    clean.contains("Tibetan", ignoreCase = true) || clean.contains("Temple", ignoreCase = true) -> synthesizeTibetanBells()
+                    clean.contains("Rainforest", ignoreCase = true) -> synthesizeRainforestChorus()
+                    clean.contains("Music Box", ignoreCase = true) || clean.contains("Starlight", ignoreCase = true) -> synthesizeMusicBox()
+                    clean.contains("Ukulele", ignoreCase = true) -> synthesizeUkuleleStrum()
+                    clean.contains("Glacier", ignoreCase = true) -> synthesizeGlacierStream()
+                    clean.contains("Crystalline", ignoreCase = true) -> synthesizeCrystallineChime()
+                    clean.contains("Droplet", ignoreCase = true) || clean.contains("Ripple", ignoreCase = true) -> synthesizeWaterRipple()
+                    clean.contains("Bird", ignoreCase = true) -> synthesizeMorningBirdsong()
+                    clean.contains("Ocean", ignoreCase = true) -> synthesizeOceanSurge()
+                    clean.contains("Marimba", ignoreCase = true) -> synthesizeMarimbaPulse()
+                    clean.contains("Harp", ignoreCase = true) || clean.contains("Celtic", ignoreCase = true) -> synthesizeCelticHarp()
+                    clean.contains("Gemini", ignoreCase = true) || clean.contains("Melodic", ignoreCase = true) -> synthesizeGeminiDefaultMelody()
+                    else -> synthesizeZenBowl()
+                }
+            }
         }
     }
 
@@ -424,14 +531,15 @@ object AlarmToneManager {
         var writeOffset = 0
         for ((startF, endF, durMs) in drops) {
             val dropSamples = (SAMPLE_RATE * (durMs / 1000.0)).toInt()
+            var phase = 0.0
             for (i in 0 until dropSamples) {
                 if (writeOffset + i >= totalSamples) break
                 val progress = i.toDouble() / dropSamples
-                // Water droplet pitch glide: rapid upward chirp
+                // Water droplet pitch glide: smooth continuous phase integration
                 val currentFreq = startF + ((endF - startF) * progress * progress)
+                phase += 2.0 * PI * currentFreq / SAMPLE_RATE
                 val envelope = sin(progress * PI)
-                val angle = 2.0 * PI * currentFreq * (i.toDouble() / SAMPLE_RATE)
-                val sample = (sin(angle) * envelope * 26000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val sample = (sin(phase) * envelope * 24000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 buffer[writeOffset + i] = sample.toShort()
             }
             writeOffset += dropSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
@@ -459,16 +567,16 @@ object AlarmToneManager {
         var writeOffset = 0
         for ((startF, endF, durMs) in chirps) {
             val chirpSamples = (SAMPLE_RATE * (durMs / 1000.0)).toInt()
+            var phase = 0.0
             for (i in 0 until chirpSamples) {
                 if (writeOffset + i >= totalSamples) break
                 val progress = i.toDouble() / chirpSamples
-                val t = i.toDouble() / SAMPLE_RATE
-                // Vibrato trill (30 Hz vibrato)
-                val trill = 180.0 * sin(2.0 * PI * 32.0 * t)
-                val f = startF + (endF - startF) * progress + trill
+                val currentFreq = startF + (endF - startF) * progress
+                phase += 2.0 * PI * currentFreq / SAMPLE_RATE
+                // True phase modulation index for sweet musical trill
+                val vibrato = 0.40 * sin(2.0 * PI * 28.0 * (i.toDouble() / SAMPLE_RATE))
                 val envelope = sin(progress * PI)
-                val angle = 2.0 * PI * f * t
-                val sample = (sin(angle) * envelope * 22000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val sample = (sin(phase + vibrato) * envelope * 22000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 buffer[writeOffset + i] = sample.toShort()
             }
             writeOffset += chirpSamples + (SAMPLE_RATE * (pauseMs / 1000.0)).toInt()
@@ -629,13 +737,13 @@ object AlarmToneManager {
                 val progress = i.toDouble() / noteSamples
                 // Flute envelope: smooth swell and soft decay
                 val envelope = sin(progress * PI)
-                // Expressive 5.5 Hz vibrato
-                val vibrato = 4.0 * sin(2.0 * PI * 5.5 * t)
-                val currentFreq = f + vibrato
+                // Expressive 5.5 Hz vibrato phase modulation
+                val vibrato = 0.30 * sin(2.0 * PI * 5.5 * t)
+                val angle = 2.0 * PI * f * t + vibrato
                 // Flute body tone with odd harmonics and gentle breath noise
-                val w1 = sin(2.0 * PI * currentFreq * t)
-                val w2 = sin(2.0 * PI * (currentFreq * 3.0) * t) * 0.25
-                val breath = (rnd.nextDouble() * 2.0 - 1.0) * 0.08
+                val w1 = sin(angle)
+                val w2 = sin(angle * 3.0) * 0.22
+                val breath = (rnd.nextDouble() * 2.0 - 1.0) * 0.06
                 val sample = ((w1 + w2 + breath) * envelope * 24000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 buffer[writeOffset + i] = sample.toShort()
             }
@@ -738,43 +846,52 @@ object AlarmToneManager {
             Triple((SAMPLE_RATE * 2.1).toInt(), 360, Pair(3500.0, 28.0))
         )
 
+        // Pre-synthesize liquid drops into buffer with continuous phase integration
+        for (drop in drops) {
+            val start = drop.first
+            val durSamples = (SAMPLE_RATE * (drop.second / 1000.0)).toInt()
+            var phase = 0.0
+            val (startF, endF) = drop.third
+            for (di in 0 until durSamples) {
+                val idx = start + di
+                if (idx >= totalSamples) break
+                val p = di.toDouble() / durSamples
+                val curF = startF + (endF - startF) * p * p
+                phase += 2.0 * PI * curF / SAMPLE_RATE
+                val dropEnv = sin(p * PI)
+                val dropVal = (sin(phase) * dropEnv * 12000).toInt()
+                val existing = buffer[idx].toInt()
+                buffer[idx] = (existing + dropVal).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+        }
+
+        // Pre-synthesize sweet bird whistles into buffer
+        for (bird in birds) {
+            val start = bird.first
+            val durSamples = (SAMPLE_RATE * (bird.second / 1000.0)).toInt()
+            var phase = 0.0
+            val baseF = bird.third.first
+            val trillRate = bird.third.second
+            for (bi in 0 until durSamples) {
+                val idx = start + bi
+                if (idx >= totalSamples) break
+                val p = bi.toDouble() / durSamples
+                phase += 2.0 * PI * baseF / SAMPLE_RATE
+                val vibrato = 0.40 * sin(2.0 * PI * trillRate * (bi.toDouble() / SAMPLE_RATE))
+                val birdEnv = sin(p * PI)
+                val birdVal = (sin(phase + vibrato) * birdEnv * 10000).toInt()
+                val existing = buffer[idx].toInt()
+                buffer[idx] = (existing + birdVal).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+        }
+
+        // Layer canopy rain texture
         for (i in 0 until totalSamples) {
             val progress = i.toDouble() / totalSamples
-            val t = i.toDouble() / SAMPLE_RATE
-
-            // 1. Soft canopy rain bed (smooth envelope)
             val rainSwell = sin(progress * PI)
-            val rainNoise = (rnd.nextDouble() * 2.0 - 1.0) * 0.22 * rainSwell
-
-            // 2. Liquid drops
-            var dropSample = 0.0
-            for (drop in drops) {
-                val start = drop.first
-                val durSamples = (SAMPLE_RATE * (drop.second / 1000.0)).toInt()
-                if (i in start until (start + durSamples)) {
-                    val dropProgress = (i - start).toDouble() / durSamples
-                    val curF = drop.third.first + (drop.third.second - drop.third.first) * dropProgress * dropProgress
-                    val dropEnv = sin(dropProgress * PI)
-                    dropSample += sin(2.0 * PI * curF * t) * dropEnv * 0.45
-                }
-            }
-
-            // 3. Avian whistles
-            var birdSample = 0.0
-            for (bird in birds) {
-                val start = bird.first
-                val durSamples = (SAMPLE_RATE * (bird.second / 1000.0)).toInt()
-                if (i in start until (start + durSamples)) {
-                    val birdProgress = (i - start).toDouble() / durSamples
-                    val baseF = bird.third.first
-                    val trill = 120.0 * sin(2.0 * PI * bird.third.second * t)
-                    val birdEnv = sin(birdProgress * PI)
-                    birdSample += sin(2.0 * PI * (baseF + trill) * t) * birdEnv * 0.35
-                }
-            }
-
-            val sample = ((rainNoise + dropSample + birdSample) * 25000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            buffer[i] = sample.toShort()
+            val rainNoise = ((rnd.nextDouble() * 2.0 - 1.0) * 0.18 * rainSwell * 20000).toInt()
+            val existing = buffer[i].toInt()
+            buffer[i] = (existing + rainNoise).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buffer
     }
@@ -868,37 +985,42 @@ object AlarmToneManager {
             Triple((SAMPLE_RATE * 2.8).toInt(), 140, Pair(1250.0, 2000.0))
         )
 
+        // Pre-render water droplet pings with continuous phase integration
+        for (ch in chirps) {
+            val start = ch.first
+            val chSamples = (SAMPLE_RATE * (ch.second / 1000.0)).toInt()
+            var phase = 0.0
+            val (startF, endF) = ch.third
+            for (ci in 0 until chSamples) {
+                val idx = start + ci
+                if (idx >= totalSamples) break
+                val p = ci.toDouble() / chSamples
+                val curF = startF + (endF - startF) * p * p
+                phase += 2.0 * PI * curF / SAMPLE_RATE
+                val chEnv = sin(p * PI)
+                val dropVal = (sin(phase) * chEnv * 9000).toInt()
+                val existing = buffer[idx].toInt()
+                buffer[idx] = (existing + dropVal).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+        }
+
         for (i in 0 until totalSamples) {
             val progress = i.toDouble() / totalSamples
             val t = i.toDouble() / SAMPLE_RATE
             val envelope = sin(progress * PI)
 
-            // Low frequency water bubbling (FM modulated bubbling 190 Hz modulated by 6 Hz)
-            val bubbleMod = 25.0 * sin(2.0 * PI * 6.5 * t)
-            val waterRumble = sin(2.0 * PI * (195.0 + bubbleMod) * t) * 0.35
+            // True FM phase modulation for organic water bubbling
+            val bubblePhase = 0.35 * sin(2.0 * PI * 6.5 * t)
+            val waterRumble = sin(2.0 * PI * 195.0 * t + bubblePhase) * 0.35
 
-            // Higher stream swirl
-            val swirlMod = 40.0 * sin(2.0 * PI * 9.0 * t)
-            val waterSwirl = sin(2.0 * PI * (380.0 + swirlMod) * t) * 0.20
+            val swirlPhase = 0.30 * sin(2.0 * PI * 9.0 * t)
+            val waterSwirl = sin(2.0 * PI * 380.0 * t + swirlPhase) * 0.20
 
-            // White water rush texture
-            val waterRush = (rnd.nextDouble() * 2.0 - 1.0) * 0.16
+            val waterRush = (rnd.nextDouble() * 2.0 - 1.0) * 0.14
+            val bedSample = ((waterRumble + waterSwirl + waterRush) * envelope * 20000).toInt()
 
-            // Droplets
-            var dropSound = 0.0
-            for (ch in chirps) {
-                val start = ch.first
-                val chSamples = (SAMPLE_RATE * (ch.second / 1000.0)).toInt()
-                if (i in start until (start + chSamples)) {
-                    val p = (i - start).toDouble() / chSamples
-                    val curF = ch.third.first + (ch.third.second - ch.third.first) * p * p
-                    val chEnv = sin(p * PI)
-                    dropSound += sin(2.0 * PI * curF * t) * chEnv * 0.40
-                }
-            }
-
-            val sample = ((waterRumble + waterSwirl + waterRush + dropSound) * envelope * 24000).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            buffer[i] = sample.toShort()
+            val existing = buffer[i].toInt()
+            buffer[i] = (existing + bedSample).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buffer
     }

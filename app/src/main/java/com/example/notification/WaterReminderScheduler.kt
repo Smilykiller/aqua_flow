@@ -35,8 +35,8 @@ import java.util.concurrent.TimeUnit
 
 object WaterReminderScheduler {
     private const val TAG = "WaterReminderScheduler"
-    const val CHANNEL_REMINDERS = "aqua_reminders_channel_v4"
-    const val CHANNEL_MILESTONES = "aqua_milestones_channel_v4"
+    const val CHANNEL_REMINDERS = "aqua_reminders_channel_v5"
+    const val CHANNEL_MILESTONES = "aqua_milestones_channel_v5"
     const val NOTIFICATION_ID_REMINDER = 1001
     const val NOTIFICATION_ID_MILESTONE = 1002
 
@@ -46,8 +46,13 @@ object WaterReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+            // Clean up legacy channels so OS doesn't replay cached alert sounds
+            listOf("aqua_reminders_channel_v4", "aqua_reminders_channel_v3", "aqua_reminders_channel_v2", "aqua_reminders_channel").forEach { legacyId ->
+                try { notificationManager.deleteNotificationChannel(legacyId) } catch (_: Exception) {}
+            }
+
             // Hydration reminder channel with high priority and vibration.
-            // Sound is delegated to AlarmToneManager so the user's selected tone plays without generic OS alarm clash.
+            // Sound is explicitly null because AlarmToneManager handles pure PCM melody playback without system collision.
             val reminderChannel = NotificationChannel(
                 CHANNEL_REMINDERS,
                 context.getString(R.string.notification_channel_reminders_name),
@@ -113,7 +118,9 @@ object WaterReminderScheduler {
      */
     fun scheduleWorkManagerSnooze(context: Context, snoozeMinutes: Int) {
         try {
+            val data = androidx.work.workDataOf("IS_SNOOZE" to true)
             val snoozeRequest = OneTimeWorkRequestBuilder<WaterReminderWorker>()
+                .setInputData(data)
                 .setInitialDelay(snoozeMinutes.toLong(), TimeUnit.MINUTES)
                 .build()
 
@@ -133,7 +140,9 @@ object WaterReminderScheduler {
      */
     fun scheduleWorkManagerTest(context: Context, delaySeconds: Int = 5) {
         try {
+            val data = androidx.work.workDataOf("IS_TEST" to true)
             val testRequest = OneTimeWorkRequestBuilder<WaterReminderWorker>()
+                .setInputData(data)
                 .setInitialDelay(delaySeconds.toLong(), TimeUnit.SECONDS)
                 .build()
 
@@ -447,6 +456,17 @@ object WaterReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Dismiss intent (for both action button and notification swipe-away)
+        val dismissIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_DISMISS
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            13,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title ?: context.getString(R.string.reminder_title))
@@ -458,8 +478,10 @@ object WaterReminderScheduler {
             .setVibrate(VIBRATION_PATTERN)
             .setContentIntent(alertPendingIntent)
             .setFullScreenIntent(alertPendingIntent, true)
+            .setDeleteIntent(dismissPendingIntent)
             .addAction(R.drawable.ic_launcher_foreground, context.getString(R.string.action_quick_sip), quickSipPendingIntent)
             .addAction(R.drawable.ic_launcher_foreground, "Snooze ${snoozeMinutes}m", snoozePendingIntent)
+            .addAction(R.drawable.ic_launcher_foreground, "Dismiss", dismissPendingIntent)
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_REMINDER, builder.build())
