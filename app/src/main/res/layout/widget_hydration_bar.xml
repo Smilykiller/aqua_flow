@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_bar_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical">
+
+    <!-- Header Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_bar_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/app_name"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/widget_bar_progress_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0 / 2500 mL (0%)"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#00E5FF" />
+    </LinearLayout>
+
+    <!-- Horizontal Progress Bar -->
+    <ProgressBar
+        android:id="@+id/widget_bar_progress_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="7dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="8dp"
+        android:max="100"
+        android:progress="0"
+        android:progressTint="#00E5FF" />
+
+    <!-- 3 Quick Action Buttons (+150, +250, +500) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center">
+
+        <Button
+            android:id="@+id/widget_bar_btn_150"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="4dp"
+            android:text="+150"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="#003554"
+            android:backgroundTint="#80D8FF"
+            android:padding="0dp" />
+
+        <Button
+            android:id="@+id/widget_bar_btn_250"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:text="+250"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="#003554"
+            android:backgroundTint="#00E5FF"
+            android:padding="0dp" />
+
+        <Button
+            android:id="@+id/widget_bar_btn_500"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:layout_marginStart="4dp"
+            android:text="+500"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="#003554"
+            android:backgroundTint="#40C4FF"
+            android:padding="0dp" />
+    </LinearLayout>
+
+</LinearLayout>

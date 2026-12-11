@@ -25,7 +25,8 @@ class AquaFlowApp : Application() {
             userProfileDao = database.userProfileDao(),
             waterLogDao = database.waterLogDao(),
             symptomLogDao = database.symptomLogDao(),
-            appointmentDao = database.appointmentDao()
+            appointmentDao = database.appointmentDao(),
+            customContainerDao = database.customContainerDao()
         )
 
         WaterReminderScheduler.createNotificationChannels(this)

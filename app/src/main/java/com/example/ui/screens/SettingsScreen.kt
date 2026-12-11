@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -52,9 +53,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Watch
+import com.example.health.HealthConnectManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -130,6 +133,38 @@ fun SettingsScreen(
     var showProfileEditDialog by remember { mutableStateOf(false) }
     var showToneSelectorDialog by remember { mutableStateOf(false) }
     var showAiToneComposerDialog by remember { mutableStateOf(false) }
+    var showManageContainersDialog by remember { mutableStateOf(false) }
+    var showAddContainerDialog by remember { mutableStateOf(false) }
+
+    val healthConnectLauncher = rememberLauncherForActivityResult(
+        contract = androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.checkHealthConnectStatus(context)
+    }
+
+    if (showManageContainersDialog) {
+        ManageContainersDialog(
+            containers = state.containers,
+            onDismiss = { showManageContainersDialog = false },
+            onAddClick = {
+                showManageContainersDialog = false
+                showAddContainerDialog = true
+            },
+            onDeleteContainer = { id ->
+                viewModel.deleteCustomContainer(id)
+            }
+        )
+    }
+
+    if (showAddContainerDialog) {
+        AddCustomContainerDialog(
+            onDismiss = { showAddContainerDialog = false },
+            onConfirm = { name, capacityMl, iconType ->
+                viewModel.addCustomContainer(name, capacityMl, iconType)
+                showAddContainerDialog = false
+            }
+        )
+    }
 
     // Dialogs for Disclaimer and User Guide
     if (state.isDisclaimerVisible) {
@@ -1378,6 +1413,178 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // 6b. Preset Container Manager ("My Water Bottles")
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showManageContainersDialog = true }
+                    .testTag("settings_containers_card"),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocalDrink,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "My Water Bottles & Containers",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${state.containers.size} bottles configured (Stanley Cup, HydroFlask, Mugs). Tap to customize.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Edit Containers",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 6c. Android 14 Health Connect Integration
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_health_connect_card"),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Favorite,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Android 14 Health Connect",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Switch(
+                            checked = profile.healthConnectSyncEnabled,
+                            onCheckedChange = { isChecked ->
+                                if (isChecked) {
+                                    val isAvailable = HealthConnectManager.isAvailable(context)
+                                    if (isAvailable) {
+                                        if (!state.isHealthConnectConnected) {
+                                            healthConnectLauncher.launch(HealthConnectManager.PERMISSIONS)
+                                        }
+                                        viewModel.setHealthConnectSync(true, context)
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Health Connect is supported on Android 9+ and built-in on Android 14+.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        viewModel.setHealthConnectSync(false, context)
+                                    }
+                                } else {
+                                    viewModel.setHealthConnectSync(false, context)
+                                }
+                            },
+                            modifier = Modifier.testTag("health_connect_toggle")
+                        )
+                    }
+
+                    Text(
+                        text = "Bi-directional hydration sync with Samsung Health, Google Fit, Garmin, and Wear OS via androidx.health.connect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Ecosystem tags
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Samsung Health", "Google Fit", "Garmin").forEach { eco ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            ) {
+                                Text(
+                                    text = eco,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (profile.healthConnectSyncEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (state.isHealthConnectConnected) "✓ Connected & Syncing" else "Permissions Required",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (state.isHealthConnectConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.syncFromHealthConnect(context)
+                                    Toast.makeText(context, "Hydration records synced with Health Connect!", Toast.LENGTH_SHORT).show()
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Sync Now", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -21,19 +21,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.EmojiFoodBeverage
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -72,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BeverageType
+import com.example.data.model.CustomContainer
 import com.example.data.model.PendingTask
 import com.example.data.model.TaskCategory
 import com.example.data.model.WaterLog
@@ -79,6 +92,7 @@ import com.example.ui.components.AnimatedBottleVisualizer
 import com.example.ui.viewmodel.HydrationUiState
 import com.example.ui.viewmodel.HydrationViewModel
 import com.example.util.DateUtils
+import com.example.util.SmartHydrationAdvisor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -90,6 +104,8 @@ fun DashboardScreen(
     val context = LocalContext.current
     var selectedBeverage by remember { mutableStateOf(BeverageType.WATER) }
     var showCustomAmountDialog by remember { mutableStateOf(false) }
+    var showManageContainersDialog by remember { mutableStateOf(false) }
+    var showAddContainerDialog by remember { mutableStateOf(false) }
 
     // Milestone celebration dialog
     state.celebratedMilestone?.let { milestone ->
@@ -106,6 +122,30 @@ fun DashboardScreen(
             onConfirm = { amount ->
                 viewModel.logWater(amount, selectedBeverage, context)
                 showCustomAmountDialog = false
+            }
+        )
+    }
+
+    if (showManageContainersDialog) {
+        ManageContainersDialog(
+            containers = state.containers,
+            onDismiss = { showManageContainersDialog = false },
+            onAddClick = {
+                showManageContainersDialog = false
+                showAddContainerDialog = true
+            },
+            onDeleteContainer = { containerId ->
+                viewModel.deleteCustomContainer(containerId)
+            }
+        )
+    }
+
+    if (showAddContainerDialog) {
+        AddCustomContainerDialog(
+            onDismiss = { showAddContainerDialog = false },
+            onConfirm = { name, capacityMl, iconType ->
+                viewModel.addCustomContainer(name, capacityMl, iconType)
+                showAddContainerDialog = false
             }
         )
     }
@@ -129,7 +169,15 @@ fun DashboardScreen(
             )
         }
 
-        // 2. Animated Bottle Visualizer & Hydration Progress Hero
+        // 2. Smart Daily Hydration Advice Card
+        item {
+            SmartHydrationAdviceCard(
+                state = state,
+                onNextTip = { viewModel.nextAdviceTip() }
+            )
+        }
+
+        // 3. Animated Bottle Visualizer & Hydration Progress Hero
         item {
             HydrationProgressCard(
                 totalMl = state.todayTotalMl,
@@ -146,15 +194,18 @@ fun DashboardScreen(
             )
         }
 
-        // 3. Quick Log Drink Actions
+        // 4. Preset Container Quick Selector ("My Water Bottles") & Beverage Logs
         item {
             QuickLogSection(
                 selectedBeverage = selectedBeverage,
                 onBeverageSelected = { selectedBeverage = it },
+                containers = state.containers,
                 onQuickAdd = { amount ->
                     viewModel.logWater(amount, selectedBeverage, context)
                 },
-                onCustomAmount = { showCustomAmountDialog = true }
+                onCustomAmount = { showCustomAmountDialog = true },
+                onManageContainers = { showManageContainersDialog = true },
+                onAddBottle = { showAddContainerDialog = true }
             )
         }
 
@@ -542,8 +593,11 @@ private fun HydrationProgressCard(
 private fun QuickLogSection(
     selectedBeverage: BeverageType,
     onBeverageSelected: (BeverageType) -> Unit,
+    containers: List<CustomContainer>,
     onQuickAdd: (Int) -> Unit,
-    onCustomAmount: () -> Unit
+    onCustomAmount: () -> Unit,
+    onManageContainers: () -> Unit,
+    onAddBottle: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -582,52 +636,266 @@ private fun QuickLogSection(
                 }
             }
 
-            // Quick Amount Buttons
+            // "My Water Bottles" Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(150, 250, 500, 750).forEach { amount ->
-                    OutlinedButton(
-                        onClick = { onQuickAdd(amount) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_add_${amount}_btn"),
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        shape = RoundedCornerShape(12.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.LocalDrink,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "My Water Bottles (1-Tap)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onAddBottle,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "+$amount",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "mL",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp
-                            )
-                        }
+                        Icon(imageVector = Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text("+ Bottle", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+
+                    IconButton(
+                        onClick = onManageContainers,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Manage Bottles",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }
 
+            // Preset Container Quick Selector
+            val displayContainers = if (containers.isNotEmpty()) {
+                containers
+            } else {
+                listOf(
+                    CustomContainer(1, "Glass", 250, "GLASS", true),
+                    CustomContainer(2, "Mug", 350, "MUG", true),
+                    CustomContainer(3, "Bottle", 500, "BOTTLE", true),
+                    CustomContainer(4, "HydroFlask", 710, "FLASK", true),
+                    CustomContainer(5, "Stanley Cup", 1200, "TUMBLER", true)
+                )
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp)
+            ) {
+                items(displayContainers) { container ->
+                    ContainerQuickItem(
+                        container = container,
+                        onClick = { onQuickAdd(container.capacityMl) }
+                    )
+                }
+            }
+
             // Custom Amount Button
-            Button(
+            OutlinedButton(
                 onClick = onCustomAmount,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("custom_amount_btn"),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(imageVector = Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Custom Amount...", fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+@Composable
+private fun ContainerQuickItem(
+    container: CustomContainer,
+    onClick: () -> Unit
+) {
+    val icon = when (container.iconType.uppercase()) {
+        "GLASS" -> Icons.Filled.LocalDrink
+        "MUG" -> Icons.Filled.Coffee
+        "FLASK" -> Icons.Filled.Science
+        "TUMBLER" -> Icons.Filled.EmojiFoodBeverage
+        "FITNESS" -> Icons.Filled.FitnessCenter
+        else -> Icons.Filled.WaterDrop
+    }
+
+    Surface(
+        modifier = Modifier
+            .width(92.dp)
+            .clickable(onClick = onClick)
+            .testTag("quick_add_container_${container.id}"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            Text(
+                text = "${container.capacityMl} mL",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = container.name,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun SmartHydrationAdviceCard(
+    state: HydrationUiState,
+    onNextTip: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val advice = remember(state.profile.isPregnant, state.profile.trimester, state.completionPercent, state.adviceTipIndex) {
+        SmartHydrationAdvisor.getAdvice(
+            isPregnant = state.profile.isPregnant,
+            trimester = state.profile.trimester,
+            completionPercent = state.completionPercent,
+            tipIndex = state.adviceTipIndex
+        )
+    }
+
+    val icon = when (advice.iconType) {
+        "MORNING" -> Icons.Filled.WbSunny
+        "AFTERNOON" -> Icons.Filled.LightMode
+        "EVENING" -> Icons.Filled.Bedtime
+        "MATERNAL" -> Icons.Filled.Favorite
+        "GOAL_MET" -> Icons.Filled.EmojiEvents
+        else -> Icons.Filled.WaterDrop
+    }
+
+    val accentColor = when (advice.iconType) {
+        "MORNING" -> Color(0xFFFF9800)
+        "AFTERNOON" -> Color(0xFF00B0FF)
+        "EVENING" -> Color(0xFF7C4DFF)
+        "MATERNAL" -> Color(0xFFE91E63)
+        "GOAL_MET" -> Color(0xFF4CAF50)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(accentColor.copy(alpha = 0.15f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Surface(
+                        color = accentColor.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = advice.timeSlotTag,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onNextTip,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = "Next Tip",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = advice.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = advice.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp
+            )
         }
     }
 }
@@ -938,6 +1206,186 @@ private fun MilestoneCelebrationDialog(
         confirmButton = {
             Button(onClick = onDismiss) {
                 Text("Continue Hydrating")
+            }
+        }
+    )
+}
+
+@Composable
+fun ManageContainersDialog(
+    containers: List<CustomContainer>,
+    onDismiss: () -> Unit,
+    onAddClick: () -> Unit,
+    onDeleteContainer: (Long) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("My Water Bottles", fontWeight = FontWeight.Bold)
+                TextButton(onClick = onAddClick) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add New")
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (containers.isEmpty()) {
+                    Text("No bottles configured. Tap 'Add New' to create one.")
+                } else {
+                    containers.forEach { container ->
+                        val icon = when (container.iconType.uppercase()) {
+                            "GLASS" -> Icons.Filled.LocalDrink
+                            "MUG" -> Icons.Filled.Coffee
+                            "FLASK" -> Icons.Filled.Science
+                            "TUMBLER" -> Icons.Filled.EmojiFoodBeverage
+                            "FITNESS" -> Icons.Filled.FitnessCenter
+                            else -> Icons.Filled.WaterDrop
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text(container.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${container.capacityMl} mL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            IconButton(
+                                onClick = { onDeleteContainer(container.id) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddCustomContainerDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, capacityMl: Int, iconType: String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var capacityText by remember { mutableStateOf("") }
+    var selectedIcon by remember { mutableStateOf("BOTTLE") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    val iconOptions = listOf(
+        Pair("GLASS", "Glass"),
+        Pair("MUG", "Mug"),
+        Pair("BOTTLE", "Bottle"),
+        Pair("FLASK", "Flask"),
+        Pair("TUMBLER", "Tumbler"),
+        Pair("FITNESS", "Fitness")
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Custom Water Bottle", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        errorText = null
+                    },
+                    label = { Text("Bottle Name (e.g. Stanley Cup)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = capacityText,
+                    onValueChange = {
+                        if (it.all { char -> char.isDigit() }) {
+                            capacityText = it
+                            errorText = null
+                        }
+                    },
+                    label = { Text("Capacity in mL (e.g. 1200)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("Select Container Icon:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    iconOptions.forEach { (type, label) ->
+                        FilterChip(
+                            selected = selectedIcon == type,
+                            onClick = { selectedIcon = type },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
+                }
+
+                if (errorText != null) {
+                    Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cap = capacityText.toIntOrNull()
+                    if (name.isBlank()) {
+                        errorText = "Please enter a container name"
+                    } else if (cap == null || cap <= 0 || cap > 5000) {
+                        errorText = "Please enter a valid capacity (10 - 5000 mL)"
+                    } else {
+                        onConfirm(name, cap, selectedIcon)
+                    }
+                }
+            ) {
+                Text("Save Bottle")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         }
     )

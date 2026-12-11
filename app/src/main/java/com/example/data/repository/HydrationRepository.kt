@@ -1,14 +1,18 @@
 package com.example.data.repository
 
+import com.example.AquaFlowApp
 import com.example.data.local.AppointmentDao
+import com.example.data.local.CustomContainerDao
 import com.example.data.local.SymptomLogDao
 import com.example.data.local.UserProfileDao
 import com.example.data.local.WaterLogDao
 import com.example.data.model.Appointment
 import com.example.data.model.BeverageType
+import com.example.data.model.CustomContainer
 import com.example.data.model.SymptomLog
 import com.example.data.model.UserProfile
 import com.example.data.model.WaterLog
+import com.example.health.HealthConnectManager
 import com.example.util.DateUtils
 import com.example.util.ExportHelper
 import com.example.util.HydrationCalculator
@@ -19,9 +23,12 @@ class HydrationRepository(
     private val userProfileDao: UserProfileDao,
     private val waterLogDao: WaterLogDao,
     private val symptomLogDao: SymptomLogDao,
-    private val appointmentDao: AppointmentDao
+    private val appointmentDao: AppointmentDao,
+    private val customContainerDao: CustomContainerDao
 ) {
     val userProfile: Flow<UserProfile?> = userProfileDao.getUserProfile()
+
+    val allContainers: Flow<List<CustomContainer>> = customContainerDao.getAllContainers()
 
     fun getTodayLogs(): Flow<List<WaterLog>> {
         return waterLogDao.getLogsForDate(DateUtils.getTodayDateString())
@@ -64,6 +71,7 @@ class HydrationRepository(
                 existing
             }
             seedSampleHistoryIfEmpty(profileToUse.dailyTargetMl)
+            seedDefaultContainersIfEmpty()
             return profileToUse
         }
 
@@ -79,6 +87,7 @@ class HydrationRepository(
         val initialized = defaultProfile.copy(dailyTargetMl = targetMl)
         userProfileDao.insertOrUpdateProfile(initialized)
         seedSampleHistoryIfEmpty(targetMl)
+        seedDefaultContainersIfEmpty()
         return initialized
     }
 
@@ -102,7 +111,15 @@ class HydrationRepository(
             timestamp = System.currentTimeMillis(),
             dateString = DateUtils.getTodayDateString()
         )
-        return waterLogDao.insertLog(log)
+        val insertedId = waterLogDao.insertLog(log)
+        try {
+            val profile = userProfileDao.getUserProfileSync()
+            if (profile?.healthConnectSyncEnabled == true) {
+                val effectiveMl = (amountMl * beverageType.hydrationFactor).toInt()
+                HealthConnectManager.writeHydrationRecord(AquaFlowApp.instance, effectiveMl)
+            }
+        } catch (_: Exception) {}
+        return insertedId
     }
 
     suspend fun logWaterForDate(
@@ -116,7 +133,69 @@ class HydrationRepository(
             timestamp = System.currentTimeMillis(),
             dateString = dateString
         )
-        return waterLogDao.insertLog(log)
+        val insertedId = waterLogDao.insertLog(log)
+        if (dateString == DateUtils.getTodayDateString()) {
+            try {
+                val profile = userProfileDao.getUserProfileSync()
+                if (profile?.healthConnectSyncEnabled == true) {
+                    val effectiveMl = (amountMl * beverageType.hydrationFactor).toInt()
+                    HealthConnectManager.writeHydrationRecord(AquaFlowApp.instance, effectiveMl)
+                }
+            } catch (_: Exception) {}
+        }
+        return insertedId
+    }
+
+    suspend fun seedDefaultContainersIfEmpty() {
+        if (customContainerDao.getCount() == 0) {
+            val defaults = listOf(
+                CustomContainer(name = "Glass", capacityMl = 250, iconType = "GLASS", isDefault = true),
+                CustomContainer(name = "Coffee Mug", capacityMl = 350, iconType = "MUG", isDefault = true),
+                CustomContainer(name = "Sports Bottle", capacityMl = 500, iconType = "BOTTLE", isDefault = true),
+                CustomContainer(name = "HydroFlask", capacityMl = 710, iconType = "FLASK", isDefault = true),
+                CustomContainer(name = "Stanley Cup", capacityMl = 1200, iconType = "TUMBLER", isDefault = true)
+            )
+            customContainerDao.insertAll(defaults)
+        }
+    }
+
+    suspend fun getContainersSync(): List<CustomContainer> {
+        seedDefaultContainersIfEmpty()
+        return customContainerDao.getAllContainersSync()
+    }
+
+    suspend fun addCustomContainer(name: String, capacityMl: Int, iconType: String = "BOTTLE"): Long {
+        return customContainerDao.insertContainer(
+            CustomContainer(
+                name = name.trim(),
+                capacityMl = capacityMl,
+                iconType = iconType,
+                isDefault = false
+            )
+        )
+    }
+
+    suspend fun deleteCustomContainer(id: Long) {
+        customContainerDao.deleteContainerById(id)
+    }
+
+    suspend fun syncHealthConnectTotal(context: android.content.Context): Int {
+        val hcTotal = HealthConnectManager.readTodayHydrationTotalMl(context)
+        if (hcTotal <= 0) return 0
+        val localLogs = waterLogDao.getLogsForDateSync(DateUtils.getTodayDateString())
+        val localTotal = localLogs.sumOf { (it.amountMl * it.beverageType.hydrationFactor).toInt() }
+        val diff = hcTotal - localTotal
+        if (diff > 0) {
+            waterLogDao.insertLog(
+                WaterLog(
+                    amountMl = diff,
+                    beverageType = BeverageType.WATER,
+                    timestamp = System.currentTimeMillis(),
+                    dateString = DateUtils.getTodayDateString()
+                )
+            )
+        }
+        return hcTotal
     }
 
     suspend fun deleteWaterLog(id: Long) {

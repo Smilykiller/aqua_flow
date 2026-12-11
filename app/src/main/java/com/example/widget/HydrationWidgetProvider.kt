@@ -36,6 +36,8 @@ class HydrationWidgetProvider : AppWidgetProvider() {
             for (id in appWidgetIds) {
                 updateWidget(context, appWidgetManager, id)
             }
+            HydrationBarWidgetProvider.updateAllWidgets(context)
+            HydrationGaugeWidgetProvider.updateAllWidgets(context)
         }
 
         private fun updateWidget(

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AquaFlowApp
 import com.example.data.model.Appointment
 import com.example.data.model.BeverageType
+import com.example.data.model.CustomContainer
 import com.example.data.model.PendingTask
 import com.example.data.model.SymptomLog
 import com.example.data.model.TaskCategory
@@ -14,6 +15,7 @@ import com.example.data.model.Trimester
 import com.example.data.model.UserProfile
 import com.example.data.model.WaterLog
 import com.example.data.repository.HydrationRepository
+import com.example.health.HealthConnectManager
 import com.example.notification.WaterReminderScheduler
 import com.example.ui.navigation.NavTab
 import com.example.ui.theme.AppThemeMode
@@ -60,7 +62,11 @@ data class HydrationUiState(
     val heatmapSelectedDayLogs: List<WaterLog> = emptyList(),
     val isGeneratingAiTone: Boolean = false,
     val generatedTonePreview: GeneratedAiTone? = null,
-    val previewingTone: String? = null
+    val previewingTone: String? = null,
+    val containers: List<CustomContainer> = emptyList(),
+    val adviceTipIndex: Int = 0,
+    val isHealthConnectAvailable: Boolean = false,
+    val isHealthConnectConnected: Boolean = false
 )
 
 class HydrationViewModel(
@@ -80,6 +86,7 @@ class HydrationViewModel(
                 bedMinutes = profile.bedTimeMinutes,
                 intervalMinutes = profile.reminderIntervalMinutes
             )
+            checkHealthConnectStatus(AquaFlowApp.instance)
         }
 
         viewModelScope.launch {
@@ -87,8 +94,9 @@ class HydrationViewModel(
                 repository.userProfile,
                 repository.getTodayLogs(),
                 repository.allSymptoms,
-                repository.allAppointments
-            ) { profileOrNull, todayLogs, symptoms, appointments ->
+                repository.allAppointments,
+                repository.allContainers
+            ) { profileOrNull, todayLogs, symptoms, appointments, containers ->
                 val profile = profileOrNull ?: UserProfile()
                 val todayTotal = todayLogs.sumOf { (it.amountMl * it.beverageType.hydrationFactor).toInt() }
                 val target = profile.dailyTargetMl.coerceAtLeast(500)
@@ -168,7 +176,8 @@ class HydrationViewModel(
                     pendingTasks = tasks,
                     symptoms = symptoms,
                     appointments = appointments,
-                    activeThemeMode = themeEnum
+                    activeThemeMode = themeEnum,
+                    containers = containers
                 )
             }.collect { updatedState ->
                 _uiState.value = updatedState
@@ -666,6 +675,51 @@ class HydrationViewModel(
 
     fun setUserGuideVisible(visible: Boolean) {
         _uiState.value = _uiState.value.copy(isUserGuideVisible = visible)
+    }
+
+    fun nextAdviceTip() {
+        _uiState.value = _uiState.value.copy(adviceTipIndex = _uiState.value.adviceTipIndex + 1)
+    }
+
+    fun addCustomContainer(name: String, capacityMl: Int, iconType: String = "BOTTLE") {
+        viewModelScope.launch {
+            repository.addCustomContainer(name, capacityMl, iconType)
+        }
+    }
+
+    fun deleteCustomContainer(id: Long) {
+        viewModelScope.launch {
+            repository.deleteCustomContainer(id)
+        }
+    }
+
+    fun setHealthConnectSync(enabled: Boolean, context: Context? = null) {
+        viewModelScope.launch {
+            val updated = _uiState.value.profile.copy(healthConnectSyncEnabled = enabled)
+            repository.saveProfile(updated)
+            if (context != null) {
+                checkHealthConnectStatus(context)
+            }
+        }
+    }
+
+    fun checkHealthConnectStatus(context: Context) {
+        viewModelScope.launch {
+            val isAvail = HealthConnectManager.isAvailable(context)
+            val hasPerm = if (isAvail) HealthConnectManager.hasPermissions(context) else false
+            _uiState.value = _uiState.value.copy(
+                isHealthConnectAvailable = isAvail,
+                isHealthConnectConnected = hasPerm
+            )
+        }
+    }
+
+    fun syncFromHealthConnect(context: Context) {
+        viewModelScope.launch {
+            repository.syncHealthConnectTotal(context)
+            refreshSummaries()
+            HydrationWidgetProvider.updateAllWidgets(context)
+        }
     }
 
     fun dismissMilestone() {

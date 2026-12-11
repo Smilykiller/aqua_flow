@@ -40,7 +40,8 @@ data class UserProfile(
     val reminderFrequencyType: String = "1_HOUR", // "1_HOUR", "2_HOURS", "3_HOURS", "CUSTOM_INTERVAL", "CUSTOM_SPLIT"
     val customSplitCount: Int = 8,           // e.g. 8 checkpoints spread throughout waking hours
     val customAiToneNotesJson: String = "",  // JSON representation of AI-generated melody notes
-    val remindersEnabled: Boolean = true     // Master toggle for all hydration alarms and reminders
+    val remindersEnabled: Boolean = true,    // Master toggle for all hydration alarms and reminders
+    val healthConnectSyncEnabled: Boolean = false // Android 14 Health Connect bi-directional sync
 )
 
 

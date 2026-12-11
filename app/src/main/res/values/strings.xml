@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">AquaFlow</string>
     <string name="widget_description">Quick glance at daily hydration progress and quick log button.</string>
+    <string name="widget_bar_description">Hydration bar widget with +150, +250, and +500 mL quick sip action buttons.</string>
+    <string name="widget_gauge_description">Circular progress gauge widget with daily percentage and quick log button.</string>
     <string name="notification_channel_reminders_name">Hydration Reminders</string>
     <string name="notification_channel_reminders_desc">Periodic alerts to drink water based on your wake and sleep schedule.</string>
     <string name="notification_channel_milestones_name">Hydration Milestones</string>

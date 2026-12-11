@@ -29,9 +29,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         when (intent?.action) {
             ACTION_QUICK_SIP -> {
+                val amountMl = intent.getIntExtra("EXTRA_AMOUNT_ML", 250).coerceAtLeast(50)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        AquaFlowApp.instance.repository.logWater(250, BeverageType.WATER)
+                        AquaFlowApp.instance.repository.logWater(amountMl, BeverageType.WATER)
                         val isGoalCompleted = AquaFlowApp.instance.repository.isTodayGoalCompleted()
                         val profile = AquaFlowApp.instance.repository.getOrCreateProfile()
                         if (isGoalCompleted) {

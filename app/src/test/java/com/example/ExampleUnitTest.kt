@@ -236,4 +236,96 @@ class ExampleUnitTest {
         assertEquals(1200, updatedTotal)
         org.junit.Assert.assertFalse("Target should no longer be met after deleting log", updatedTotal >= target)
     }
+
+    @Test
+    fun testSmartHydrationAdvisorContextSlotsAndMaternalMode() {
+        // Morning slot (6 AM - 10 AM)
+        val morningAdvice = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 8,
+            isPregnant = false,
+            completionPercent = 0.1f
+        )
+        assertEquals("6 AM - 10 AM", morningAdvice.timeSlotTag)
+        assertTrue(morningAdvice.message.contains("500 mL upon waking"))
+
+        // Afternoon slot (1 PM - 4 PM)
+        val afternoonAdvice = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 14,
+            isPregnant = false,
+            completionPercent = 0.35f
+        )
+        assertTrue(afternoonAdvice.message.contains("Combat afternoon sluggishness") || afternoonAdvice.timeSlotTag == "Pacing Alert")
+
+        // Evening slot (7 PM - Bed)
+        val eveningAdvice = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 21,
+            isPregnant = false,
+            completionPercent = 0.8f
+        )
+        assertEquals("7 PM - Bed", eveningAdvice.timeSlotTag)
+        assertTrue(eveningAdvice.message.contains("Taper off heavy fluid intake"))
+
+        // Maternal Mode - 1st Trimester
+        val maternal1st = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 14,
+            isPregnant = true,
+            trimester = Trimester.FIRST,
+            completionPercent = 0.5f,
+            tipIndex = 0
+        )
+        assertEquals("Maternal Care", maternal1st.timeSlotTag)
+        assertTrue(maternal1st.title.contains("1st Trimester"))
+
+        // Maternal Mode - 2nd Trimester
+        val maternal2nd = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 14,
+            isPregnant = true,
+            trimester = Trimester.SECOND,
+            completionPercent = 0.5f,
+            tipIndex = 0
+        )
+        assertTrue(maternal2nd.title.contains("2nd Trimester"))
+
+        // Maternal Mode - 3rd Trimester
+        val maternal3rd = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 14,
+            isPregnant = true,
+            trimester = Trimester.THIRD,
+            completionPercent = 0.5f,
+            tipIndex = 0
+        )
+        assertTrue(maternal3rd.title.contains("3rd Trimester"))
+
+        // Goal Met advice
+        val goalMetAdvice = com.example.util.SmartHydrationAdvisor.getAdvice(
+            currentHour = 15,
+            isPregnant = false,
+            completionPercent = 1.05f,
+            tipIndex = 0
+        )
+        assertEquals("Achievement", goalMetAdvice.timeSlotTag)
+        assertTrue(goalMetAdvice.title.contains("Daily Goal Accomplished"))
+    }
+
+    @Test
+    fun testCustomContainerPresets() {
+        val containers = listOf(
+            com.example.data.model.CustomContainer(1, "Glass", 250, "GLASS", true),
+            com.example.data.model.CustomContainer(2, "Coffee Mug", 350, "MUG", true),
+            com.example.data.model.CustomContainer(3, "Sports Bottle", 500, "BOTTLE", true),
+            com.example.data.model.CustomContainer(4, "HydroFlask", 710, "FLASK", true),
+            com.example.data.model.CustomContainer(5, "Stanley Cup", 1200, "TUMBLER", true)
+        )
+        assertEquals(5, containers.size)
+        assertEquals(1200, containers.first { it.name == "Stanley Cup" }.capacityMl)
+        assertEquals(710, containers.first { it.name == "HydroFlask" }.capacityMl)
+        assertEquals(350, containers.first { it.name == "Coffee Mug" }.capacityMl)
+        assertEquals("TUMBLER", containers.first { it.name == "Stanley Cup" }.iconType)
+    }
+
+    @Test
+    fun testHealthConnectPermissionsSet() {
+        val permissions = com.example.health.HealthConnectManager.PERMISSIONS
+        assertEquals(2, permissions.size)
+    }
 }
